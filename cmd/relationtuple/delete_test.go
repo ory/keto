@@ -6,9 +6,12 @@ package relationtuple
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -264,6 +267,51 @@ func TestReadTuplesFromDir(t *testing.T) {
 		tuples, err := readTuplesFromDir(&cobra.Command{}, root, decodeTuples)
 		require.NoError(t, err)
 		require.Empty(t, tuples)
+	})
+
+	t.Run("case=fails when a file cannot be read", func(t *testing.T) {
+		root := t.TempDir()
+		writeTuple(t, root, "tuple.json")
+
+		// A decoder that fails while reading the file, not while parsing its
+		// content. The read failure is fatal.
+		readErr := func(r io.Reader) ([]*ketoapi.RelationTuple, error) {
+			return nil, fmt.Errorf("reading input: %w", errors.New("I/O error"))
+		}
+
+		_, err := readTuplesFromDir(&cobra.Command{}, root, readErr)
+		require.Error(t, err)
+		require.ErrorContains(t, err, "reading input")
+	})
+
+	t.Run("case=fails when a file cannot be opened", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("file permissions do not restrict reads on Windows")
+		}
+		if os.Geteuid() == 0 {
+			t.Skip("the root user can read any file")
+		}
+
+		root := t.TempDir()
+		writeTuple(t, root, "tuple.json")
+
+		unreadable := filepath.Join(root, "unreadable.json")
+		require.NoError(t, os.WriteFile(unreadable, []byte("{}"), 0o600))
+		require.NoError(t, os.Chmod(unreadable, 0o000))
+		t.Cleanup(func() { _ = os.Chmod(unreadable, 0o600) })
+
+		var stderr bytes.Buffer
+		cmd := &cobra.Command{}
+		cmd.SetErr(&stderr)
+
+		// A file that cannot be opened is fatal, even when other files are
+		// valid. The import must not report success.
+		tuples, err := readTuplesFromDir(cmd, root, decodeTuples)
+		require.Error(t, err)
+		require.ErrorContains(t, err, "opening file")
+		require.ErrorContains(t, err, unreadable)
+		require.Empty(t, tuples)
+		require.NotContains(t, stderr.String(), "Warning: skipping file")
 	})
 }
 
