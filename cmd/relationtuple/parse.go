@@ -67,7 +67,7 @@ func NewParseCmd() *cobra.Command {
 func parseHumanReadable(r io.Reader) ([]*ketoapi.RelationTuple, error) {
 	fc, err := io.ReadAll(io.LimitReader(r, int64(MaxFileSizeBytes)+1))
 	if err != nil {
-		return nil, fmt.Errorf("reading input: %w", err)
+		return nil, &readError{err: fmt.Errorf("reading input: %w", err)}
 	}
 	if len(fc) > MaxFileSizeBytes {
 		return nil, fmt.Errorf("input exceeds maximum size of %d bytes", MaxFileSizeBytes)

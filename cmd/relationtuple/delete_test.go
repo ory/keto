@@ -276,12 +276,31 @@ func TestReadTuplesFromDir(t *testing.T) {
 		// A decoder that fails while reading the file, not while parsing its
 		// content. The read failure is fatal.
 		readErr := func(r io.Reader) ([]*ketoapi.RelationTuple, error) {
-			return nil, fmt.Errorf("reading input: %w", errors.New("I/O error"))
+			return nil, &readError{err: fmt.Errorf("reading input: %w", errors.New("I/O error"))}
 		}
 
 		_, err := readTuplesFromDir(&cobra.Command{}, root, readErr)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "reading input")
+	})
+
+	t.Run("case=skips a file whose content contains the words reading input", func(t *testing.T) {
+		root := t.TempDir()
+		tuple := writeTuple(t, root, "tuple.json")
+
+		// The content mentions "reading input", but the file is readable. The
+		// content error must stay skippable.
+		invalid := filepath.Join(root, "README.md")
+		require.NoError(t, os.WriteFile(invalid, []byte("not json"), 0o600))
+
+		var stderr bytes.Buffer
+		cmd := &cobra.Command{}
+		cmd.SetErr(&stderr)
+
+		tuples, err := readTuplesFromDir(cmd, root, decodeTuples)
+		require.NoError(t, err)
+		require.Equal(t, []*ketoapi.RelationTuple{tuple}, tuples)
+		require.Contains(t, stderr.String(), "Warning: skipping file: "+invalid)
 	})
 
 	t.Run("case=fails when a file cannot be opened", func(t *testing.T) {

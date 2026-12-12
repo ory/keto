@@ -263,6 +263,24 @@ func isContentError(err error) bool {
 	return errors.As(err, &cErr)
 }
 
+// readError marks a failure to read the bytes of a relation tuple file. The
+// file exists and can be opened, but reading it failed. A read failure is
+// fatal. A decoder raises this error, so the cause is known and does not
+// depend on the text of an error message.
+type readError struct {
+	err error
+}
+
+func (e *readError) Error() string { return e.err.Error() }
+
+func (e *readError) Unwrap() error { return e.err }
+
+// isReadError reports whether err marks a failure to read a file.
+func isReadError(err error) bool {
+	var rErr *readError
+	return errors.As(err, &rErr)
+}
+
 // readTuplesFromFile opens a single file and decodes its content using the
 // provided decoder. It returns a contentError when the file is readable but
 // its content is not a valid relation tuple. A failure to open or to read the
@@ -285,18 +303,12 @@ func readTuplesFromFile(path string, decode TupleDecoder) ([]*ketoapi.RelationTu
 	return tuples, nil
 }
 
-// isReadError reports whether err came from reading the file rather than from
-// parsing its content. The decoders report a read failure as "reading input".
-func isReadError(err error) bool {
-	return strings.Contains(err.Error(), "reading input")
-}
-
 // decodeTuples decodes JSON from the reader as either a single RelationTuple
 // or an array of RelationTuples. Input is limited to MaxFileSizeBytes.
 func decodeTuples(r io.Reader) ([]*ketoapi.RelationTuple, error) {
 	data, err := io.ReadAll(io.LimitReader(r, MaxFileSizeBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("reading input: %w", err)
+		return nil, &readError{err: fmt.Errorf("reading input: %w", err)}
 	}
 	if len(data) == 0 {
 		return nil, fmt.Errorf("empty input")
