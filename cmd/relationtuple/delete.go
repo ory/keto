@@ -178,7 +178,7 @@ func readTuplesFromPath(cmd *cobra.Command, path string, depth int, decode Tuple
 		if depth >= MaxDirDepth {
 			return nil, fmt.Errorf("maximum directory depth of %d exceeded at %s", MaxDirDepth, path)
 		}
-		tuples, err := readTuplesFromDir(cleanPath, decode)
+		tuples, err := readTuplesFromDir(cmd, cleanPath, decode)
 		if err != nil {
 			return nil, err
 		}
@@ -188,8 +188,13 @@ func readTuplesFromPath(cmd *cobra.Command, path string, depth int, decode Tuple
 	return readTuplesFromFile(cleanPath, decode)
 }
 
-func readTuplesFromDir(dir string, decode TupleDecoder) ([]*ketoapi.RelationTuple, error) {
+// readTuplesFromDir reads relation tuples from every file in a directory. It
+// skips files it cannot decode, writes a warning to cmd's error output, and
+// continues with the remaining files. It returns an error when the directory
+// holds files but none of them is valid.
+func readTuplesFromDir(cmd *cobra.Command, dir string, decode TupleDecoder) ([]*ketoapi.RelationTuple, error) {
 	var tuples []*ketoapi.RelationTuple
+	var validFiles, skippedFiles int
 
 	fsys := os.DirFS(dir)
 	err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, walkErr error) error {
@@ -214,14 +219,22 @@ func readTuplesFromDir(dir string, decode TupleDecoder) ([]*ketoapi.RelationTupl
 
 		t, err := readTuplesFromFile(fullPath, decode)
 		if err != nil {
-			return err
+			skippedFiles++
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: skipping file: %v\n", err)
+			return nil
 		}
+		validFiles++
 		tuples = append(tuples, t...)
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+
+	if validFiles == 0 && skippedFiles > 0 {
+		return nil, fmt.Errorf("no valid relation tuple files found in %s", dir)
+	}
+
 	return tuples, nil
 }
 

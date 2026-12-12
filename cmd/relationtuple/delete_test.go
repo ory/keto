@@ -221,7 +221,7 @@ func TestReadTuplesFromDir(t *testing.T) {
 		// path-component depth equals MaxDirDepth.
 		tuple := writeTuple(t, filepath.Dir(deepest), "tuple.json")
 
-		tuples, err := readTuplesFromDir(root, decodeTuples)
+		tuples, err := readTuplesFromDir(&cobra.Command{}, root, decodeTuples)
 		require.NoError(t, err)
 		require.Equal(t, []*ketoapi.RelationTuple{tuple}, tuples)
 	})
@@ -230,7 +230,50 @@ func TestReadTuplesFromDir(t *testing.T) {
 		root := t.TempDir()
 		mkdirs(t, root, MaxDirDepth+1)
 
-		_, err := readTuplesFromDir(root, decodeTuples)
+		_, err := readTuplesFromDir(&cobra.Command{}, root, decodeTuples)
 		require.ErrorContains(t, err, "maximum directory depth")
+	})
+
+	t.Run("case=skips files that are not valid relation tuples", func(t *testing.T) {
+		root := t.TempDir()
+		tuple := writeTuple(t, root, "tuple.json")
+		invalid := filepath.Join(root, "README.md")
+		require.NoError(t, os.WriteFile(invalid, []byte("not json"), 0o600))
+
+		var stderr bytes.Buffer
+		cmd := &cobra.Command{}
+		cmd.SetErr(&stderr)
+
+		tuples, err := readTuplesFromDir(cmd, root, decodeTuples)
+		require.NoError(t, err)
+		require.Equal(t, []*ketoapi.RelationTuple{tuple}, tuples)
+		require.Contains(t, stderr.String(), invalid)
+	})
+
+	t.Run("case=fails when no file in the directory is valid", func(t *testing.T) {
+		root := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(root, "README.md"), []byte("not json"), 0o600))
+
+		_, err := readTuplesFromDir(&cobra.Command{}, root, decodeTuples)
+		require.ErrorContains(t, err, "no valid relation tuple files found")
+	})
+
+	t.Run("case=an empty directory returns no tuples and no error", func(t *testing.T) {
+		root := t.TempDir()
+
+		tuples, err := readTuplesFromDir(&cobra.Command{}, root, decodeTuples)
+		require.NoError(t, err)
+		require.Empty(t, tuples)
+	})
+}
+
+func TestReadTuplesFromPathWithInvalidFile(t *testing.T) {
+	t.Run("case=an explicitly named invalid file is an error", func(t *testing.T) {
+		root := t.TempDir()
+		invalid := filepath.Join(root, "broken.json")
+		require.NoError(t, os.WriteFile(invalid, []byte("not json"), 0o600))
+
+		_, err := readTuplesFromPath(&cobra.Command{}, invalid, 0, decodeTuples)
+		require.Error(t, err)
 	})
 }
