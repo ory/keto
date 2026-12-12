@@ -104,6 +104,33 @@ nspace:obj#rel@sub
 		assert.Contains(t, err.Error(), "line 4:")
 	})
 
+	t.Run("case=skips a file whose content contains the words reading input", func(t *testing.T) {
+		dir := t.TempDir()
+
+		// A valid tuple file and a file whose content mentions "reading input".
+		// The content error must stay skippable, so the valid tuple is read.
+		fn := filepath.Join(dir, "test.tuples")
+		require.NoError(t, os.WriteFile(fn, []byte("nspace:obj#rel@sub\n"), 0o600))
+		readme := filepath.Join(dir, "README.md")
+		require.NoError(t, os.WriteFile(readme, []byte("This document explains reading input files.\n"), 0o600))
+
+		var stderr bytes.Buffer
+		cmd := &cobra.Command{}
+		cmd.SetErr(&stderr)
+
+		actual, err := readTuplesFromPath(cmd, dir, 0, parseHumanReadable)
+		require.NoError(t, err)
+		assert.Equal(t, []*ketoapi.RelationTuple{
+			{
+				Namespace: "nspace",
+				Object:    "obj",
+				Relation:  "rel",
+				SubjectID: new("sub"),
+			},
+		}, actual)
+		assert.Contains(t, stderr.String(), "Warning: skipping file: "+readme)
+	})
+
 	t.Run("case=reads from fs", func(t *testing.T) {
 		dir := t.TempDir()
 		fn := filepath.Join(dir, "test.tuples")

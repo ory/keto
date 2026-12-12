@@ -123,6 +123,22 @@ func TestCreateCmd(t *testing.T) {
 				require.Equal(t, renderTable(NewAPICollection([]*ketoapi.RelationTuple{tuple1, tuple2})), stdOut)
 			})
 
+			t.Run("case=creates tuples from directory with a non-tuple file", func(t *testing.T) {
+				dir := t.TempDir()
+
+				tuple := createTuple()
+
+				data, err := json.Marshal(tuple)
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "tuple.json"), data, 0o600))
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("not a tuple"), 0o600))
+
+				stdOut, stdErr, err := ts.Cmd.Exec(nil, "relation-tuple", "create", "-f="+dir)
+				require.NoError(t, err)
+				require.Contains(t, stdErr, "Warning: skipping file: "+filepath.Join(dir, "README.md"))
+				require.Equal(t, renderTable(NewAPICollection([]*ketoapi.RelationTuple{tuple})), stdOut)
+			})
+
 			t.Run("case=creates inline tuple", func(t *testing.T) {
 				tuple := createTuple()
 

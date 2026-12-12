@@ -6,6 +6,7 @@ package relationtuple
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -178,7 +179,7 @@ func readTuplesFromPath(cmd *cobra.Command, path string, depth int, decode Tuple
 		if depth >= MaxDirDepth {
 			return nil, fmt.Errorf("maximum directory depth of %d exceeded at %s", MaxDirDepth, path)
 		}
-		tuples, err := readTuplesFromDir(cleanPath, decode)
+		tuples, err := readTuplesFromDir(cmd, cleanPath, decode)
 		if err != nil {
 			return nil, err
 		}
@@ -188,8 +189,16 @@ func readTuplesFromPath(cmd *cobra.Command, path string, depth int, decode Tuple
 	return readTuplesFromFile(cleanPath, decode)
 }
 
-func readTuplesFromDir(dir string, decode TupleDecoder) ([]*ketoapi.RelationTuple, error) {
+// readTuplesFromDir reads relation tuples from every file in a directory. It
+// skips files whose content is not a valid relation tuple, writes a warning to
+// cmd's error output, and continues with the remaining files. It returns an
+// error when the directory holds files but none of them is valid.
+//
+// An error that is not a content error, such as a failure to open or read a
+// file, stops the walk and is returned to the caller.
+func readTuplesFromDir(cmd *cobra.Command, dir string, decode TupleDecoder) ([]*ketoapi.RelationTuple, error) {
 	var tuples []*ketoapi.RelationTuple
+	var validFiles, skippedFiles int
 
 	fsys := os.DirFS(dir)
 	err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, walkErr error) error {
@@ -214,19 +223,68 @@ func readTuplesFromDir(dir string, decode TupleDecoder) ([]*ketoapi.RelationTupl
 
 		t, err := readTuplesFromFile(fullPath, decode)
 		if err != nil {
-			return err
+			if !isContentError(err) {
+				return err
+			}
+			skippedFiles++
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: skipping file: %v\n", err)
+			return nil
 		}
+		validFiles++
 		tuples = append(tuples, t...)
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+
+	if validFiles == 0 && skippedFiles > 0 {
+		return nil, fmt.Errorf("no valid relation tuple files found in %s", dir)
+	}
+
 	return tuples, nil
 }
 
+// contentError marks a failure to read the content of a relation tuple file.
+// The file itself is readable, but its content is not a valid relation tuple.
+type contentError struct {
+	err error
+}
+
+func (e *contentError) Error() string { return e.err.Error() }
+
+func (e *contentError) Unwrap() error { return e.err }
+
+// isContentError reports whether err marks invalid content in a relation tuple
+// file. Every other error, such as a failure to open the file or to read it,
+// is fatal.
+func isContentError(err error) bool {
+	var cErr *contentError
+	return errors.As(err, &cErr)
+}
+
+// readError marks a failure to read the bytes of a relation tuple file. The
+// file exists and can be opened, but reading it failed. A read failure is
+// fatal. A decoder raises this error, so the cause is known and does not
+// depend on the text of an error message.
+type readError struct {
+	err error
+}
+
+func (e *readError) Error() string { return e.err.Error() }
+
+func (e *readError) Unwrap() error { return e.err }
+
+// isReadError reports whether err marks a failure to read a file.
+func isReadError(err error) bool {
+	var rErr *readError
+	return errors.As(err, &rErr)
+}
+
 // readTuplesFromFile opens a single file and decodes its content using the
-// provided decoder.
+// provided decoder. It returns a contentError when the file is readable but
+// its content is not a valid relation tuple. A failure to open or to read the
+// file is returned as a plain error and is fatal.
 func readTuplesFromFile(path string, decode TupleDecoder) ([]*ketoapi.RelationTuple, error) {
 	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
@@ -236,7 +294,11 @@ func readTuplesFromFile(path string, decode TupleDecoder) ([]*ketoapi.RelationTu
 
 	tuples, err := decode(f)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		wrapped := fmt.Errorf("%s: %w", path, err)
+		if isReadError(err) {
+			return nil, wrapped
+		}
+		return nil, &contentError{err: wrapped}
 	}
 	return tuples, nil
 }
@@ -246,7 +308,7 @@ func readTuplesFromFile(path string, decode TupleDecoder) ([]*ketoapi.RelationTu
 func decodeTuples(r io.Reader) ([]*ketoapi.RelationTuple, error) {
 	data, err := io.ReadAll(io.LimitReader(r, MaxFileSizeBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("reading input: %w", err)
+		return nil, &readError{err: fmt.Errorf("reading input: %w", err)}
 	}
 	if len(data) == 0 {
 		return nil, fmt.Errorf("empty input")
