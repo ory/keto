@@ -135,7 +135,7 @@ func TestCreateCmd(t *testing.T) {
 
 				stdOut, stdErr, err := ts.Cmd.Exec(nil, "relation-tuple", "create", "-f="+dir)
 				require.NoError(t, err)
-				require.Contains(t, stdErr, "README.md")
+				require.Contains(t, stdErr, "Warning: skipping file: "+filepath.Join(dir, "README.md"))
 				require.Equal(t, renderTable(NewAPICollection([]*ketoapi.RelationTuple{tuple})), stdOut)
 			})
 

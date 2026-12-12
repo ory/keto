@@ -247,7 +247,7 @@ func TestReadTuplesFromDir(t *testing.T) {
 		tuples, err := readTuplesFromDir(cmd, root, decodeTuples)
 		require.NoError(t, err)
 		require.Equal(t, []*ketoapi.RelationTuple{tuple}, tuples)
-		require.Contains(t, stderr.String(), invalid)
+		require.Contains(t, stderr.String(), "Warning: skipping file: "+invalid)
 	})
 
 	t.Run("case=fails when no file in the directory is valid", func(t *testing.T) {
@@ -255,7 +255,7 @@ func TestReadTuplesFromDir(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(root, "README.md"), []byte("not json"), 0o600))
 
 		_, err := readTuplesFromDir(&cobra.Command{}, root, decodeTuples)
-		require.ErrorContains(t, err, "no valid relation tuple files found")
+		require.EqualError(t, err, "no valid relation tuple files found in "+root)
 	})
 
 	t.Run("case=an empty directory returns no tuples and no error", func(t *testing.T) {
@@ -274,6 +274,6 @@ func TestReadTuplesFromPathWithInvalidFile(t *testing.T) {
 		require.NoError(t, os.WriteFile(invalid, []byte("not json"), 0o600))
 
 		_, err := readTuplesFromPath(&cobra.Command{}, invalid, 0, decodeTuples)
-		require.Error(t, err)
+		require.ErrorContains(t, err, invalid+": could not decode")
 	})
 }
