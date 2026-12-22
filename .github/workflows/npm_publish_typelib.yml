@@ -10,17 +10,20 @@ on:
         required: true
         description: The version to release
 
+permissions:
+  contents: read
+
 jobs:
   btp:
     runs-on: ubuntu-latest
     name: Publish
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
-      - run: sudo npm i -g npm@10
+      - run: sudo npm i -g npm@10.9.11
       - name: Bump version
         run: |-
           cd contrib/namespace-type-lib

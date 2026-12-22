@@ -9,6 +9,10 @@ on:
       - opened
       - ready_for_review
 
+permissions:
+  issues: write
+  pull-requests: write
+
 jobs:
   automate:
     if: github.event.pull_request.head.repo.fork == false
@@ -16,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: ory-corp/planning-automation-action@v0.2
+      - uses: ory-corp/planning-automation-action@aa73a846f0687e80b95de0d7aab394e64c8c0958 # v0.2.3
         with:
           organization: ory-corp
           project: 5
