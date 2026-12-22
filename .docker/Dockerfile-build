@@ -15,6 +15,11 @@ COPY proto/go.sum proto/go.sum
 COPY oryx/go.mod oryx/go.mod
 COPY oryx/go.sum oryx/go.sum
 
+# The gen/go module is replaced by a local path in go.mod, so `go mod download`
+# needs its manifest before the rest of the tree is copied in.
+COPY gen/go/go.mod gen/go/go.mod
+COPY gen/go/go.sum gen/go/go.sum
+
 ENV CGO_ENABLED=1
 
 RUN go mod download

@@ -11,13 +11,12 @@ name: Conventional commits
 # More info at https://github.com/ory/ci/blob/master/conventional_commit_config/README.md
 
 on:
-  pull_request_target:
+  pull_request:
     types:
       - edited
       - opened
       - ready_for_review
       - reopened
-  # pull_request: # for debugging, uses config in local branch but supports only Pull Requests from this repo
 
 permissions:
   contents: read
