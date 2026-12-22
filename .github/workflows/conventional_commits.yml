@@ -17,6 +17,7 @@ on:
       - opened
       - ready_for_review
       - reopened
+      - synchronize
 
 permissions:
   contents: read
