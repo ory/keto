@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # The title rules come from the base branch.
+          # The config file comes from the base branch.
           ref: ${{ github.event.pull_request.base.sha }}
       - id: config
         uses: ory/ci/conventional_commit_config@3cb627ebb824e846573c7bb6fec511158b51267d # master
